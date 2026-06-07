@@ -8,6 +8,7 @@ const getFileIcon = (type) => {
   if (type.includes("pdf")) return "📕";
   if (type.includes("word")) return "📝";
   if (type.includes("sheet") || type.includes("excel")) return "📊";
+  if (type.includes("powerpoint") || type.includes("presentation")) return "📊";
   if (type.includes("zip") || type.includes("rar")) return "🗜️";
   return "📄";
 };
@@ -20,8 +21,38 @@ const formatSize = (bytes) => {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
 };
 
+const getViewUrl = (url, type) => {
+  if (!type) return url;
+  // Images, videos, audio — open directly
+  if (
+    type.startsWith("image/") ||
+    type.startsWith("video/") ||
+    type.startsWith("audio/")
+  ) {
+    return url;
+  }
+  // PDFs, Word, Excel, PowerPoint — use Google Docs Viewer
+  if (
+    type.includes("pdf") ||
+    type.includes("word") ||
+    type.includes("document") ||
+    type.includes("msword") ||
+    type.includes("powerpoint") ||
+    type.includes("presentation") ||
+    type.includes("excel") ||
+    type.includes("sheet") ||
+    type.includes("officedocument")
+  ) {
+    return `https://docs.google.com/viewer?url=${encodeURIComponent(url)}`;
+  }
+  // Everything else — open directly
+  return url;
+};
+
 export default function FileCard({ file, folders = [], onDelete, onShare, onRename, onMove, onTogglePublic }) {
   const isImage = file.type?.startsWith("image/");
+  const isVideo = file.type?.startsWith("video/");
+  const isAudio = file.type?.startsWith("audio/");
   const [showMenu, setShowMenu] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [renaming, setRenaming] = useState(false);
@@ -29,7 +60,7 @@ export default function FileCard({ file, folders = [], onDelete, onShare, onRena
   const [moving, setMoving] = useState(false);
   const btnRef = useRef(null);
 
-  const MENU_HEIGHT = 300;
+  const MENU_HEIGHT = 320;
   const MENU_WIDTH = 176;
 
   const handleMenuOpen = () => {
@@ -59,15 +90,28 @@ export default function FileCard({ file, folders = [], onDelete, onShare, onRena
     setShowMenu(false);
   };
 
+  const handleView = () => {
+    const viewUrl = getViewUrl(file.url, file.type);
+    window.open(viewUrl, "_blank");
+    setShowMenu(false);
+  };
+
   const handleDownload = async () => {
-    const response = await fetch(file.url);
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.filename;
-    a.click();
-    window.URL.revokeObjectURL(url);
+    try {
+      const response = await fetch(file.url);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      // Fallback for CORS issues — open directly
+      window.open(file.url, "_blank");
+    }
     setShowMenu(false);
   };
 
@@ -88,7 +132,25 @@ export default function FileCard({ file, folders = [], onDelete, onShare, onRena
         {/* Preview */}
         <div className="h-32 bg-gray-50 flex items-center justify-center overflow-hidden">
           {isImage ? (
-            <img src={file.url} alt={file.filename} className="h-full w-full object-cover" />
+            <img
+              src={file.url}
+              alt={file.filename}
+              className="h-full w-full object-cover"
+            />
+          ) : isVideo ? (
+            <video
+              src={file.url}
+              className="h-full w-full object-cover"
+              muted
+              preload="metadata"
+            />
+          ) : isAudio ? (
+            <div className="flex flex-col items-center gap-2">
+              <span className="text-4xl">🎵</span>
+              <audio controls className="w-full px-2" preload="metadata">
+                <source src={file.url} type={file.type} />
+              </audio>
+            </div>
           ) : (
             <span className="text-5xl">{getFileIcon(file.type)}</span>
           )}
@@ -150,7 +212,7 @@ export default function FileCard({ file, folders = [], onDelete, onShare, onRena
         </div>
       </div>
 
-      {/* Dropdown rendered at fixed position — never clipped */}
+      {/* Dropdown rendered at fixed position */}
       {showMenu && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
@@ -158,15 +220,12 @@ export default function FileCard({ file, folders = [], onDelete, onShare, onRena
             className="fixed z-50 bg-white border border-gray-200 rounded-xl shadow-xl py-1"
             style={{ top: menuPos.top, left: menuPos.left, width: MENU_WIDTH }}
           >
-            <a
-              href={file.url}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              onClick={() => setShowMenu(false)}
+            <button
+              onClick={handleView}
+              className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
             >
               👁️ View
-            </a>
+            </button>
             <button
               onClick={handleDownload}
               className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
